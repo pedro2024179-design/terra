@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wiki Earth</title>
+    <script src="https://unpkg.com/globe.gl"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        @font-face {
+            font-family: 'TheJacatra';
+            src: url('The Jacatra - Personal Use.ttf') format('truetype');
+            font-display: swap;
+        }
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #0a0a0a;
+            font-family: 'Roboto', Arial, sans-serif;
+        }
+        /* TELA DE CARREGAMENTO */
+        #loading-screen {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 9999;
+            transition: opacity 0.8s ease;
+            cursor: pointer;
+            overflow: hidden;
+        }
+        #loading-screen::before, #loading-screen::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: transparent;
+            box-shadow: 
+                10vw 20vh 0 0 #000000, 20vw 80vh 1px 0 #000000, 30vw 50vh 0 0 #000000,
+                40vw 10vh 1px 0 #000000, 50vw 60vh 0 0 #fff, 60vw 30vh 1px 0 #fff,
+                70vw 90vh 0 0 #000000, 80vw 40vh 1px 0 #fff, 90vw 70vh 0 0 #fff,
+                15vw 15vh 1px 0 #000000, 25vw 85vh 0 0 #fff, 35vw 55vh 1px 0 #fff,
+                45vw 25vh 0 0 #000000, 55vw 65vh 1px 0 #fff, 65vw 35vh 0 0 #000000,
+                75vw 95vh 1px 0 #000000, 85vw 45vh 0 0 #000000, 95vw 75vh 1px 0 #000000;
+            opacity: 0.7;
+            animation: twinkle 3s infinite alternate;
+        }
+        #loading-screen::after {
+            animation-delay: 1.5s;
+            transform: scale(0.8);
+        }
+        @keyframes twinkle {
+            0% { opacity: 0.3; }
+            100% { opacity: 0.8; }
+        }
+        #globe-container-loading {
+            width: 160px;
+            height: 160px;
+            border-radius: 50%;
+            overflow: hidden;
+            margin-bottom: 20px;
+            box-shadow: 0 0 20px rgba(0, 80, 200, 0.4);
+        }
+        #loading-text {
+            color: #fff;
+            font-size: 0.95rem;
+            opacity: 0;
+            letter-spacing: 0.6px;
+            font-weight: 500;
+            transition: opacity 0.8s ease;
+            text-align: center;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 6px 12px;
+            border-radius: 8px;
+        }
+        #hint-text {
+            color: #ddd;
+            font-size: 0.85rem;
+            opacity: 0;
+            margin-top: 12px;
+            transition: opacity 0.6s ease;
+            font-style: italic;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 4px 10px;
+            border-radius: 8px;
+        }
+        /* GLOBO PRINCIPAL */
+        #globeViz {
+            position: absolute;
+            inset: 0;
+            z-index: 1;
+            opacity: 0;
+            transition: opacity 1s ease;
+            background: #000; /* Fundo escuro para o espaço */
+        }
+        /* CABEÇALHO */
+        header {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #ffffff;
+            color: #202124;
+            padding: 8px 16px;
+            border-radius: 24px;
+            z-index: 1000;
+            box-shadow: 0 1px 6px rgba(32,33,36,.28);
+            opacity: 0;
+            transition: opacity 1s ease;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        header h1 {
+            margin: 0;
+            font-size: 1.1rem;
+            color: #1a73e8;
+            font-family: 'TheJacatra', cursive, sans-serif;
+        }
+        /* BARRA DE PESQUISA */
+        .search-container {
+            display: flex;
+            align-items: center;
+            position: relative;
+        }
+        .search-icon {
+            font-size: 1.2rem;
+            cursor: pointer;
+            color: #1a73e8;
+            transition: color 0.3s ease;
+            padding: 4px;
+        }
+        .search-icon:hover {
+            color: #174ea6;
+        }
+        #search-bar {
+            width: 0;
+            padding: 0;
+            border: none;
+            border-radius: 12px;
+            font-size: 0.9rem;
+            font-family: 'Roboto', sans-serif;
+            outline: none;
+            transition: width 0.3s ease, padding 0.3s ease;
+            background: #f1f3f4;
+            color: #202124;
+        }
+        #search-bar.active {
+            width: 150px;
+            padding: 6px 12px;
+        }
+        #search-bar::placeholder {
+            color: #5f6368;
+        }
+        /* AUTOCOMPLETAR */
+        .autocomplete-items {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            right: 0;
+            background: #ffffff;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1001;
+            display: none;
+        }
+        .autocomplete-items div {
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            color: #202124;
+            font-family: 'Roboto', sans-serif;
+        }
+        .autocomplete-items div:hover,
+        .autocomplete-items div.active {
+            background: #e8f0fe;
+            color: #1a73e8;
+        }
+        /* POP-UPS E CARROSSEL (mantido igual) */
+        .popup {
+            animation: popupFadeIn 0.4s ease-out;
+            position: fixed !important;
+            top: 50% !important;
+            left: 50% !important;
+            transform: translate(-50%, -50%) !important;
+            z-index: 9999 !important;
+            background: #ffffff !important;
+            border-radius: 16px !important;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15) !important;
+            padding: 14px 16px !important;
+            font-size: 13.5px;
+            line-height: 1.55;
+            max-width: 280px;
+            border: 2px solid #1a73e8 !important;
+            overflow: hidden;
+        }
+        @keyframes popupFadeIn {
+            from { opacity: 0; transform: scale(0.8) translate(-50%, -50%); }
+            to { opacity: 1; transform: scale(1) translate(-50%, -50%); }
+        }
+        .popup h3 {
+            margin: 0 0 10px !important;
+            font-size: 16px;
+            font-weight: 600;
+            color: #1a73e8;
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .popup h3 img {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            object-fit: cover;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+        .popup ul {
+            margin: 10px 0 0 !important;
+            padding-left: 18px !important;
+            list-style: none;
+        }
+        .popup li {
+            margin: 6px 0 !important;
+            font-size: 13px;
+            position: relative;
+            padding-left: 20px;
+        }
+        .popup li::before {
+            content: '•';
+            color: #1a73e8;
+            font-weight: bold;
+            position: absolute;
+            left: 0;
+        }
+        /* CARROSSEL NO POPUP */
+        .carousel-container {
+            margin-top: 10px;
+            position: relative;
+            height: 150px;
+            overflow: hidden;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        .carousel-slide {
+            display: flex;
+            transition: transform 0.5s ease-in-out;
+            height: 100%;
+        }
+        .carousel-slide img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+        .carousel-slide img.error {
+            display: none;
+        }
+        .carousel-prev, .carousel-next {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(26, 115, 232, 0.8);
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 18px;
+            border-radius: 50%;
+            z-index: 2;
+            transition: background 0.3s;
+        }
+        .carousel-prev:hover, .carousel-next:hover {
+            background: #1a73e8;
+        }
+        .carousel-prev { left: 5px; }
+        .carousel-next { right: 5px; }
+        .carousel-indicators {
+            display: flex;
+            justify-content: center;
+            gap: 5px;
+            margin-top: 5px;
+        }
+        .carousel-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ccc;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+        .carousel-indicator.active {
+            background: #1a73e8;
+        }
+        /* MARCADOR NO GLOBO */
+        .custom-marker {
+            background: #1a73e8;
+            width: 30px;
+            height: 30px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            box-shadow: 0 3px 8px rgba(0,0,0,.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s ease;
+            cursor: pointer;
+        }
+        .custom-marker:hover {
+            transform: rotate(-45deg) scale(1.2);
+        }
+        .custom-marker::after {
+            content: '';
+            width: 12px;
+            height: 12px;
+            background: white;
+            border-radius: 50%;
+            transform: rotate(45deg);
+        }
+    </style>
+</head>
+<body>
+    <div id="loading-screen">
+        <div id="globe-container-loading"></div>
+        <div id="loading-text">Carregando o Wiki Earth...</div>
+        <div id="hint-text">Clique ou pressione uma tecla para continuar</div>
+    </div>
+    <header>
+        <h1>Wiki Earth</h1>
+        <div class="search-container">
+            <span class="search-icon">🔍</span>
+            <input type="text" id="search-bar" placeholder="Pesquisar país...">
+            <div id="autocomplete-list" class="autocomplete-items"></div>
+        </div>
+    </header>
+    <div id="globeViz"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/globe.gl"></script>
+    <script>
+        // Função auxiliar para bandeiras
+        const flagUrl = (code) => `https://flagcdn.com/16x12/${code}.png`;
+
+        /* === TELA DE CARREGAMENTO (mantido) === */
+        const loadingScreen = document.getElementById('loading-screen');
+        const loadingText = document.getElementById('loading-text');
+        const hintText = document.getElementById('hint-text');
+        const globeViz = document.getElementById('globeViz');
+        const header = document.querySelector('header');
+        let hasInteracted = false;
+        setTimeout(() => loadingText.style.opacity = '1', 300);
+        setTimeout(() => { if (!hasInteracted) hintText.style.opacity = '1'; }, 4500);
+        const enterSite = () => {
+            if (hasInteracted) return;
+            hasInteracted = true;
+            loadingScreen.style.opacity = '0';
+            setTimeout(() => {
+                loadingScreen.style.display = 'none';
+                globeViz.style.opacity = '1';
+                header.style.opacity = '1';
+            }, 800);
+        };
+        loadingScreen.addEventListener('click', enterSite);
+        document.addEventListener('keydown', enterSite);
+
+        /* === GLOBO 3D DE LOADING (mantido) === */
+        let sceneLoading, cameraLoading, rendererLoading, globeLoading;
+        function init3DGlobeLoading() {
+            sceneLoading = new THREE.Scene();
+            cameraLoading = new THREE.PerspectiveCamera(75, 1, 0.1, 1000);
+            rendererLoading = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+            rendererLoading.setSize(160, 160);
+            rendererLoading.setClearColor(0x000000, 0);
+            document.getElementById('globe-container-loading').appendChild(rendererLoading.domElement);
+            const geometry = new THREE.SphereGeometry(60, 64, 64);
+            const textureUrl = 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/textures/planets/earth_atmos_2048.jpg';
+            const texture = new THREE.TextureLoader().load(textureUrl);
+            const material = new THREE.MeshPhongMaterial({
+                map: texture,
+                shininess: 15,
+                emissive: 0x002244,
+                emissiveIntensity: 0.1
+            });
+            globeLoading = new THREE.Mesh(geometry, material);
+            sceneLoading.add(globeLoading);
+            cameraLoading.position.z = 140;
+            sceneLoading.add(new THREE.AmbientLight(0xffffff, 0.6));
+            const light = new THREE.DirectionalLight(0xffffff, 0.9);
+            light.position.set(5, 3, 5);
+            sceneLoading.add(light);
+            function animate() {
+                requestAnimationFrame(animate);
+                globeLoading.rotation.y += 0.002;
+                rendererLoading.render(sceneLoading, cameraLoading);
+            }
+            animate();
+        }
+        init3DGlobeLoading();
+
+        /* === DADOS DOS PAÍSES (mantido) === */
+        const countryFlags = {
+            Brasil: 'br', Japão: 'jp', França: 'fr', Egito: 'eg', EUA: 'us',
+            "Coreia do Norte": 'kp', "Somália": 'so', "Iêmen": 'ye', "Líbia": 'ly',
+            "Sudão": 'sd', "Eritreia": 'er', "Nigéria": 'ng', "Paquistão": 'pk',
+            "Irã": 'ir', "Afeganistão": 'af', "Índia": 'in', "Arábia Saudita": 'sa',
+            "Mianmar": 'mm', "Mali": 'ml', "China": 'cn', "Maldivas": 'mv',
+            "Iraque": 'iq', "Síria": 'sy', "Argélia": 'dz',
+            "Canadá": 'ca', "Alemanha": 'de', "Austrália": 'au', "México": 'mx', 
+            "Rússia": 'ru', "África do Sul": 'za'
+        };
+        
+        const countryImages = {
+            Brasil: [
+                'https://images.unsplash.com/photo-1549488349-e31498b16c85?w=400&q=80',
+                'https://images.unsplash.com/photo-1522075591907-2a54b38d6b9d?w=400&q=80',
+                'https://images.unsplash.com/photo-1594833246738-95a94a6d45b7?w=400&q=80'
+            ],
+            Japão: [
+                'https://images.unsplash.com/photo-1542385196-857502787e9c?w=400&q=80',
+                'https://images.unsplash.com/photo-1517604314136-193496924296?w=400&q=80',
+                'https://images.unsplash.com/photo-1510599572620-802c67e1ed55?w=400&q=80'
+            ],
+            França: [
+                'https://images.unsplash.com/photo-1559400276-851f53198894?w=400&q=80',
+                'https://images.unsplash.com/photo-1528723225257-817882252119?w=400&q=80',
+                'https://images.unsplash.com/photo-1523432162590-b186b5145b27?w=400&q=80'
+            ],
+            Egito: [
+                'https://images.unsplash.com/photo-1518335967071-f9259163b27b?w=400&q=80',
+                'https://images.unsplash.com/photo-1563200923-013898031d24?w=400&q=80',
+                'https://images.unsplash.com/photo-1571221772481-9b69b6186b02?w=400&q=80'
+            ],
+            EUA: [
+                'https://images.unsplash.com/photo-1523625345781-b2c0e86b24d7?w=400&q=80',
+                'https://images.unsplash.com/photo-1561081373-1f1f2a33604f?w=400&q=80',
+                'https://images.unsplash.com/photo-1570570889248-c89b9d33261a?w=400&q=80'
+            ],
+            "Coreia do Norte": [
+                'https://images.unsplash.com/photo-1528629986708-c0b8b32d64f0?w=400&q=80',
+                'https://images.unsplash.com/photo-1577747866597-234e405d4610?w=400&q=80',
+                'https://images.unsplash.com/photo-1547470248-8a03290072b2?w=400&q=80'
+            ],
+            "Somália": [
+                'https://images.unsplash.com/photo-1549488349-e31498b16c85?w=400&q=80',
+                'https://images.unsplash.com/photo-1522075591907-2a54b38d6b9d?w=400&q=80',
+                'https://images.unsplash.com/photo-1594833246738-95a94a6d45b7?w=400&q=80'
+            ],
+            "Iêmen": [
+                'https://images.unsplash.com/photo-1542385196-857502787e9c?w=400&q=80',
+                'https://images.unsplash.com/photo-1517604314136-193496924296?w=400&q=80',
+                'https://images.unsplash.com/photo-1510599572620-802c67e1ed55?w=400&q=80'
+            ],
+            "Líbia": [
+                'https://images.unsplash.com/photo-1559400276-851f53198894?w=400&q=80',
+                'https://images.unsplash.com/photo-1528723225257-817882252119?w=400&q=80',
+                'https://images.unsplash.com/photo-1523432162590-b186b5145b27?w=400&q=80'
+            ],
+            "Sudão": [
+                'https://images.unsplash.com/photo-1518335967071-f9259163b27b?w=400&q=80',
+                'https://images.unsplash.com/photo-1563200923-013898031d24?w=400&q=80',
+                'https://images.unsplash.com/photo-1571221772481-9b69b6186b02?w=400&q=80'
+            ],
+            "Eritreia": [
+                'https://images.unsplash.com/photo-1523625345781-b2c0e86b24d7?w=400&q=80',
+                'https://images.unsplash.com/photo-1561081373-1f1f2a33604f?w=400&q=80',
+                'https://images.unsplash.com/photo-1570570889248-c89b9d33261a?w=400&q=80'
+            ],
+            "Nigéria": [
+                'https://images.unsplash.com/photo-1528629986708-c0b8b32d64f0?w=400&q=80',
+                'https://images.unsplash.com/photo-1577747866597-234e405d4610?w=400&q=80',
+                'https://images.unsplash.com/photo-1547470248-8a03290072b2?w=400&q=80'
+            ],
+            "Paquistão": [
+                'https://images.unsplash.com/photo-1549488349-e31498b16c85?w=400&q=80',
+                'https://images.unsplash.com/photo-1522075591907-2a54b38d6b9d?w=400&q=80',
+                'https://images.unsplash.com/photo-1594833246738-95a94a6d45b7?w=400&q=80'
+            ],
+            "Irã": [
+                'https://images.unsplash.com/photo-1542385196-857502787e9c?w=400&q=80',
+                'https://images.unsplash.com/photo-1517604314136-193496924296?w=400&q=80',
+                'https://images.unsplash.com/photo-1510599572620-802c67e1ed55?w=400&q=80'
+            ],
+            "Afeganistão": [
+                'https://images.unsplash.com/photo-1559400276-851f53198894?w=400&q=80',
+                'https://images.unsplash.com/photo-1528723225257-817882252119?w=400&q=80',
+                'https://images.unsplash.com/photo-1523432162590-b186b5145b27?w=400&q=80'
+            ],
+            "Índia": [
+                'https://images.unsplash.com/photo-1518335967071-f9259163b27b?w=400&q=80',
+                'https://images.unsplash.com/photo-1563200923-013898031d24?w=400&q=80',
+                'https://images.unsplash.com/photo-1571221772481-9b69b6186b02?w=400&q=80'
+            ],
+            "Arábia Saudita": [
+                'https://images.unsplash.com/photo-1523625345781-b2c0e86b24d7?w=400&q=80',
+                'https://images.unsplash.com/photo-1561081373-1f1f2a33604f?w=400&q=80',
+                'https://images.unsplash.com/photo-1570570889248-c89b9d33261a?w=400&q=80'
+            ],
+            "Mianmar": [
+                'https://images.unsplash.com/photo-1528629986708-c0b8b32d64f0?w=400&q=80',
+                'https://images.unsplash.com/photo-1577747866597-234e405d4610?w=400&q=80',
+                'https://images.unsplash.com/photo-1547470248-8a03290072b2?w=400&q=80'
+            ],
+            "Mali": [
+                'https://images.unsplash.com/photo-1549488349-e31498b16c85?w=400&q=80',
+                'https://images.unsplash.com/photo-1522075591907-2a54b38d6b9d?w=400&q=80',
+                'https://images.unsplash.com/photo-1594833246738-95a94a6d45b7?w=400&q=80'
+            ],
+            "China": [
+                'https://images.unsplash.com/photo-1542385196-857502787e9c?w=400&q=80',
+                'https://images.unsplash.com/photo-1517604314136-193496924296?w=400&q=80',
+                'https://images.unsplash.com/photo-1510599572620-802c67e1ed55?w=400&q=80'
+            ],
+            "Maldivas": [
+                'https://images.unsplash.com/photo-1559400276-851f53198894?w=400&q=80',
+                'https://images.unsplash.com/photo-1528723225257-817882252119?w=400&q=80',
+                'https://images.unsplash.com/photo-1523432162590-b186b5145b27?w=400&q=80'
+            ],
+            "Iraque": [
+                'https://images.unsplash.com/photo-1518335967071-f9259163b27b?w=400&q=80',
+                'https://images.unsplash.com/photo-1563200923-013898031d24?w=400&q=80',
+                'https://images.unsplash.com/photo-1571221772481-9b69b6186b02?w=400&q=80'
+            ],
+            "Síria": [
+                'https://images.unsplash.com/photo-1523625345781-b2c0e86b24d7?w=400&q=80',
+                'https://images.unsplash.com/photo-1561081373-1f1f2a33604f?w=400&q=80',
+                'https://images.unsplash.com/photo-1570570889248-c89b9d33261a?w=400&q=80'
+            ],
+            "Argélia": [
+                'https://images.unsplash.com/photo-1528629986708-c0b8b32d64f0?w=400&q=80',
+                'https://images.unsplash.com/photo-1577747866597-234e405d4610?w=400&q=80',
+                'https://images.unsplash.com/photo-1547470248-8a03290072b2?w=400&q=80'
+            ],
+            Canadá: [
+                'https://images.unsplash.com/photo-1542385196-857502787e9c?w=400&q=80',
+                'https://images.unsplash.com/photo-1517604314136-193496924296?w=400&q=80',
+                'https://images.unsplash.com/photo-1510599572620-802c67e1ed55?w=400&q=80'
+            ],
+            Alemanha: [
+                'https://images.unsplash.com/photo-1559400276-851f53198894?w=400&q=80',
+                'https://images.unsplash.com/photo-1528723225257-817882252119?w=400&q=80',
+                'https://images.unsplash.com/photo-1523432162590-b186b5145b27?w=400&q=80'
+            ],
+            Austrália: [
+                'https://images.unsplash.com/photo-1522075591907-2a54b38d6b9d?w=400&q=80',
+                'https://images.unsplash.com/photo-1549488349-e31498b16c85?w=400&q=80',
+                'https://images.unsplash.com/photo-1594833246738-95a94a6d45b7?w=400&q=80'
+            ],
+            México: [
+                'https://images.unsplash.com/photo-1518335967071-f9259163b27b?w=400&q=80',
+                'https://images.unsplash.com/photo-1563200923-013898031d24?w=400&q=80',
+                'https://images.unsplash.com/photo-1571221772481-9b69b6186b02?w=400&q=80'
+            ],
+            Rússia: [
+                'https://images.unsplash.com/photo-1523625345781-b2c0e86b24d7?w=400&q=80',
+                'https://images.unsplash.com/photo-1561081373-1f1f2a33604f?w=400&q=80',
+                'https://images.unsplash.com/photo-1570570889248-c89b9d33261a?w=400&q=80'
+            ],
+            "África do Sul": [
+                'https://images.unsplash.com/photo-1528629986708-c0b8b32d64f0?w=400&q=80',
+                'https://images.unsplash.com/photo-1577747866597-234e405d4610?w=400&q=80',
+                'https://images.unsplash.com/photo-1547470248-8a03290072b2?w=400&q=80'
+            ]
+        };
+
+        const paises = {
+            Brasil: { localizacao: "América do Sul", populacao: "≈ 216 milhões", pib: "US$ 2,1 trilhões", moeda: "Real Brasileiro (BRL)", curiosidade: "É o único país das Américas a ter o português como língua oficial.", pessoaFamosa: "Pelé", religiao: "Cristianismo", esporte: "Futebol" },
+            Japão: { localizacao: "Ásia Oriental", populacao: "≈ 125 milhões", pib: "US$ 4,2 trilhões", moeda: "Iene (JPY)", curiosidade: "Tem a maior expectativa de vida do mundo.", pessoaFamosa: "Akira Kurosawa", religiao: "Xintoísmo/Budismo", esporte: "Sumô" },
+            França: { localizacao: "Europa Ocidental", populacao: "≈ 68 milhões", pib: "US$ 3,1 trilhões", moeda: "Euro (EUR)", curiosidade: "É o país mais visitado do mundo.", pessoaFamosa: "Victor Hugo", religiao: "Cristianismo", esporte: "Futebol" },
+            Egito: { localizacao: "África/Oriente Médio", populacao: "≈ 114 milhões", pib: "US$ 470 bilhões", moeda: "Libra Egípcia (EGP)", curiosidade: "Lar das famosas Pirâmides de Gizé.", pessoaFamosa: "Mohamed Salah", religiao: "Islã", esporte: "Futebol" },
+            EUA: { localizacao: "América do Norte", populacao: "≈ 336 milhões", pib: "US$ 27 trilhões", moeda: "Dólar Americano (USD)", curiosidade: "Possui a maior economia do mundo.", pessoaFamosa: "Barack Obama", religiao: "Cristianismo", esporte: "Futebol Americano" },
+            "Coreia do Norte": { localizacao: "Ásia Oriental", populacao: "≈ 26 milhões", pib: "US$ 40 bilhões (est.)", moeda: "Won Norte-Coreano (KPW)", curiosidade: "É um dos países mais isolados do mundo.", pessoaFamosa: "Kim Jong-un", religiao: "Nenhuma (Estado ateu)", esporte: "Futebol" },
+            "Somália": { localizacao: "Chifre da África", populacao: "≈ 18 milhões", pib: "US$ 10 bilhões", moeda: "Xelim Somaliano (SOS)", curiosidade: "Tem a linha costeira mais longa do continente africano.", pessoaFamosa: "Mo Farah", religiao: "Islã", esporte: "Futebol" },
+            "Iêmen": { localizacao: "Oriente Médio", populacao: "≈ 34 milhões", pib: "US$ 21 bilhões", moeda: "Rial Iemenita (YER)", curiosidade: "Sana'a, sua capital, é uma das cidades mais antigas continuamente habitadas.", pessoaFamosa: "Tawakkol Karman", religiao: "Islã", esporte: "Futebol" },
+            "Líbia": { localizacao: "Norte da África", populacao: "≈ 7 milhões", pib: "US$ 47 bilhões", moeda: "Dinar Líbio (LYD)", curiosidade: "Grande parte de seu território é coberto pelo Deserto do Saara.", pessoaFamosa: "Omar Mukhtar", religiao: "Islã", esporte: "Futebol" },
+            "Sudão": { localizacao: "África Oriental", populacao: "≈ 49 milhões", pib: "US$ 30 bilhões", moeda: "Libra Sudanesa (SDG)", curiosidade: "Possui mais pirâmides do que o Egito.", pessoaFamosa: "Luol Deng", religiao: "Islã", esporte: "Futebol" },
+            "Eritreia": { localizacao: "Chifre da África", populacao: "≈ 3,7 milhões", pib: "US$ 2 bilhões", moeda: "Nakfa (ERN)", curiosidade: "É um dos países com o menor índice de liberdade de imprensa.", pessoaFamosa: "Zersenay Tadese", religiao: "Cristianismo/Islã", esporte: "Futebol" },
+            "Nigéria": { localizacao: "África Ocidental", populacao: "≈ 230 milhões", pib: "US$ 470 bilhões", moeda: "Naira Nigeriana (NGN)", curiosidade: "É o país mais populoso da África.", pessoaFamosa: "Wole Soyinka", religiao: "Cristianismo/Islã", esporte: "Futebol" },
+            "Paquistão": { localizacao: "Sul da Ásia", populacao: "≈ 245 milhões", pib: "US$ 375 bilhões", moeda: "Rupia Paquistanesa (PKR)", curiosidade: "Abriga o K2, a segunda montanha mais alta do mundo.", pessoaFamosa: "Malala Yousafzai", religiao: "Islã", esporte: "Críquete" },
+            "Irã": { localizacao: "Oriente Médio", populacao: "≈ 90 milhões", pib: "US$ 368 bilhões", moeda: "Rial Iraniano (IRR)", curiosidade: "Seu nome antigo era Pérsia.", pessoaFamosa: "Avicena", religiao: "Islã Xiita", esporte: "Futebol/Luta Livre" },
+            "Afeganistão": { localizacao: "Sul da Ásia", populacao: "≈ 43 milhões", pib: "US$ 14 bilhões", moeda: "Afegane (AFN)", curiosidade: "O jogo nacional é o Buzkashi, onde cavaleiros competem por um corpo de cabra.", pessoaFamosa: "Khaled Hosseini", religiao: "Islã", esporte: "Buzkashi" },
+            "Índia": { localizacao: "Sul da Ásia", populacao: "≈ 1,44 bilhões", pib: "US$ 3,7 trilhões", moeda: "Rupia Indiana (INR)", curiosidade: "É o país mais populoso do mundo.", pessoaFamosa: "Mahatma Gandhi", religiao: "Hinduísmo", esporte: "Críquete" },
+            "Arábia Saudita": { localizacao: "Oriente Médio", populacao: "≈ 37 milhões", pib: "US$ 1,1 trilhão", moeda: "Riyal Saudita (SAR)", curiosidade: "Abriga os locais mais sagrados do Islã, Meca e Medina.", pessoaFamosa: "Mohammed bin Salman", religiao: "Islã", esporte: "Futebol" },
+            "Mianmar": { localizacao: "Sudeste Asiático", populacao: "≈ 54 milhões", pib: "US$ 60 bilhões", moeda: "Kyat (MMK)", curiosidade: "Antigamente conhecido como Birmânia.", pessoaFamosa: "Aung San Suu Kyi", religiao: "Budismo", esporte: "Futebol" },
+            "Mali": { localizacao: "África Ocidental", populacao: "≈ 23 milhões", pib: "US$ 20 bilhões", moeda: "Franco CFA (XOF)", curiosidade: "Foi o centro de grandes impérios africanos, como o Império do Mali.", pessoaFamosa: "Salif Keita", religiao: "Islã", esporte: "Futebol" },
+            "China": { localizacao: "Ásia Oriental", populacao: "≈ 1,42 bilhões", pib: "US$ 18,5 trilhões", moeda: "Yuan (CNY)", curiosidade: "Possui a Grande Muralha, a maior estrutura feita pelo homem.", pessoaFamosa: "Jackie Chan", religiao: "Ateísmo/Religiões tradicionais", esporte: "Tênis de Mesa" },
+            "Maldivas": { localizacao: "Oceano Índico", populacao: "≈ 520 mil", pib: "US$ 7 bilhões", moeda: "Rufiyaa (MVR)", curiosidade: "É o país mais plano do mundo.", pessoaFamosa: "Maumoon Abdul Gayoom", religiao: "Islã", esporte: "Futebol" },
+            "Iraque": { localizacao: "Oriente Médio", populacao: "≈ 46 milhões", pib: "US$ 264 bilhões", moeda: "Dinar Iraquiano (IQD)", curiosidade: "Conhecido como a Mesopotâmia, o 'berço da civilização'.", pessoaFamosa: "Zaha Hadid", religiao: "Islã", esporte: "Futebol" },
+            "Síria": { localizacao: "Oriente Médio", populacao: "≈ 24 milhões", pib: "US$ 40 bilhões (est.)", moeda: "Libra Síria (SYP)", curiosidade: "É uma das nações mais antigas do mundo.", pessoaFamosa: "Adonis", religiao: "Islã", esporte: "Futebol" },
+            "Argélia": { localizacao: "Norte da África", populacao: "≈ 47 milhões", pib: "US$ 270 bilhões", moeda: "Dinar Argelino (DZD)", curiosidade: "É o maior país da África em área.", pessoaFamosa: "Zinedine Zidane", religiao: "Islã", esporte: "Futebol" },
+            Canadá: { localizacao: "América do Norte", populacao: "≈ 40 milhões", pib: "US$ 2,2 trilhões", moeda: "Dólar Canadense (CAD)", curiosidade: "Possui a maior linha costeira do mundo.", pessoaFamosa: "Ryan Gosling", religiao: "Cristianismo", esporte: "Hóquei no Gelo" },
+            Alemanha: { localizacao: "Europa Central", populacao: "≈ 84 milhões", pib: "US$ 4,5 trilhões", moeda: "Euro (EUR)", curiosidade: "Inventou a imprensa e o automóvel.", pessoaFamosa: "Albert Einstein", religiao: "Cristianismo", esporte: "Futebol" },
+            Austrália: { localizacao: "Oceania", populacao: "≈ 27 milhões", pib: "US$ 1,7 trilhão", moeda: "Dólar Australiano (AUD)", curiosidade: "É um continente e um país.", pessoaFamosa: "Hugh Jackman", religiao: "Cristianismo", esporte: "Críquete" },
+            México: { localizacao: "América do Norte", populacao: "≈ 130 milhões", pib: "US$ 1,8 trilhão", moeda: "Peso Mexicano (MXN)", curiosidade: "É o berço do chocolate.", pessoaFamosa: "Frida Kahlo", religiao: "Cristianismo", esporte: "Futebol" },
+            Rússia: { localizacao: "Eurásia", populacao: "≈ 144 milhões", pib: "US$ 2,0 trilhões", moeda: "Rublo Russo (RUB)", curiosidade: "É o maior país do mundo em área.", pessoaFamosa: "Piotr Tchaikovsky", religiao: "Cristianismo Ortodoxo", esporte: "Futebol/Hóquei" },
+            "África do Sul": { localizacao: "África Austral", populacao: "≈ 62 milhões", pib: "US$ 400 bilhões", moeda: "Rand (ZAR)", curiosidade: "Possui três capitais oficiais.", pessoaFamosa: "Nelson Mandela", religiao: "Cristianismo", esporte: "Rugby" }
+        };
+        
+        const coords = {
+            Brasil: [-14.235, -51.925], Japão: [36.2048, 138.2529], França: [46.603354, 1.888334], 
+            Egito: [26.8206, 30.8025], EUA: [37.0902, -95.7129], "Coreia do Norte": [40.3399, 127.5101],
+            "Somália": [5.1521, 46.1996], "Iêmen": [15.5527, 48.5164], "Líbia": [26.3351, 17.2283],
+            "Sudão": [12.8628, 30.2176], "Eritreia": [15.1794, 39.7823], "Nigéria": [9.0820, 8.6753],
+            "Paquistão": [30.3753, 69.3451], "Irã": [32.4279, 53.6880], "Afeganistão": [33.9391, 67.7099],
+            "Índia": [20.5937, 78.9629], "Arábia Saudita": [23.8859, 45.0792], "Mianmar": [21.9139, 95.9562],
+            "Mali": [17.5707, -3.9962], "China": [35.8617, 104.1954], "Maldivas": [3.2028, 73.2207],
+            "Iraque": [33.2232, 43.6793], "Síria": [34.8021, 38.9968], "Argélia": [28.0339, 1.6596],
+            Canadá: [56, -106], Alemanha: [51, 9], Austrália: [-25, 133], 
+            México: [23, -102], Rússia: [60, 100], "África do Sul": [-30, 25]
+        };
+
+        /* === GLOBO PRINCIPAL COM CICLO DIA-NOITE + SOL/LUA === */
+        const globe = new Globe(document.getElementById('globeViz'), { waitForGlobeReady: true })
+            .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-day.jpg')
+            .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+            .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+            .showAtmosphere(true)
+            .atmosphereColor('#1a73e8')
+            .atmosphereAltitude(0.15)
+            .showGraticules(true);
+
+        const scene = globe.scene();
+        const R = globe.getGlobeRadius();
+
+        // 1. SOL 3D
+        const sunMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(R * 0.15, 32, 32),
+            new THREE.MeshBasicMaterial({ color: 0xffa500, emissive: 0xffa500, emissiveIntensity: 2.5 })
+        );
+        scene.add(sunMesh);
+
+        // 2. LUA 3D
+        const moonTexture = new THREE.TextureLoader().load('https://unpkg.com/three-globe/example/img/moon-texture.jpg');
+        const moonMesh = new THREE.Mesh(
+            new THREE.SphereGeometry(R * 0.05, 32, 32),
+            new THREE.MeshPhongMaterial({ map: moonTexture, shininess: 5, color: 0xcccccc })
+        );
+        scene.add(moonMesh);
+
+        // 3. SHADER PARA CICLO DIA-NOITE (mantido)
+        const dayNightVertexShader = `
+            varying vec2 vUv;
+            varying vec3 vPosition;
+            void main() {
+                vUv = uv;
+                vPosition = position;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `;
+        const dayNightFragmentShader = `
+            uniform sampler2D dayTexture;
+            uniform sampler2D nightTexture;
+            uniform vec3 sunDirection;
+            varying vec2 vUv;
+            varying vec3 vPosition;
+            void main() {
+                vec3 dayColor = texture2D(dayTexture, vUv).rgb;
+                vec3 nightColor = texture2D(nightTexture, vUv).rgb;
+                // O dot product calcula o ângulo entre a superfície (vPosition) e o sol (sunDirection)
+                float cosAngle = dot(normalize(vPosition), normalize(sunDirection));
+                // Suaviza a transição entre dia e noite (adicionando um pequeno "crepúsculo")
+                float mixRatio = smoothstep(-0.25, 0.25, cosAngle);
+                vec3 color = mix(nightColor, dayColor, mixRatio);
+                gl_FragColor = vec4(color, 1.0);
+            }
+        `;
+
+        const uniforms = {
+            dayTexture: { value: new THREE.TextureLoader().load('https://unpkg.com/three-globe/example/img/earth-day.jpg') },
+            nightTexture: { value: new THREE.TextureLoader().load('https://unpkg.com/three-globe/example/img/earth-night.jpg') },
+            sunDirection: { value: new THREE.Vector3(1, 0, 0) }
+        };
+        const material = new THREE.ShaderMaterial({
+            uniforms: uniforms,
+            vertexShader: dayNightVertexShader,
+            fragmentShader: dayNightFragmentShader
+        });
+        globe.globeMaterial(material);
+
+        // 4. LUZ DIRETA E POSICIONAMENTO DO SOL/LUA
+        const sunLight = new THREE.DirectionalLight(0xffffff, 2.5); // Aumentei a intensidade para o sol
+        scene.add(sunLight);
+
+        const moonLight = new THREE.DirectionalLight(0xaaaaaa, 0.1); // Luz fraca para a lua
+        scene.add(moonLight);
+
+        const solarSystemRadius = R * 10; // Distância do sol e da lua em relação à Terra
+
+        function updatePlanetaryPositions() {
+            const now = new Date();
+            const hour = now.getUTCHours() + now.getUTCMinutes() / 60;
+            
+            // === POSIÇÃO DO SOL (Orbita Lenta) ===
+            // O sol deve estar sempre na direção da luz, girando 360 graus em 24 horas.
+            const sunAngle = (hour / 24) * Math.PI * 2; // De 0 a 2π
+            
+            // X e Z para a órbita no plano equatorial da câmera, Y para altura simulada (opcional)
+            const sunX = solarSystemRadius * Math.cos(sunAngle);
+            const sunZ = solarSystemRadius * Math.sin(sunAngle);
+            const sunY = solarSystemRadius * 0.15; // Ligeiramente acima
+
+            sunMesh.position.set(sunX, sunY, sunZ);
+            sunLight.position.copy(sunMesh.position);
+
+            // Atualiza a direção do sol no shader (inverte a posição para obter a direção)
+            uniforms.sunDirection.value.copy(sunLight.position).normalize().negate();
+
+            // === POSIÇÃO DA LUA (Orbita Mais Rápida e Inclinada) ===
+            // Simulação de rotação da lua (360 graus a cada 24 horas, mas deslocada)
+            const moonOrbitSpeed = 0.05; // Velocidade de órbita da lua (mais rápida para efeito visual)
+            const moonPhase = now.getTime() * 0.0000001 * moonOrbitSpeed;
+            const tiltAngle = Math.PI / 6; // Inclinação orbital simulada
+
+            const moonX = solarSystemRadius * 0.8 * Math.cos(moonPhase) * Math.cos(tiltAngle);
+            const moonZ = solarSystemRadius * 0.8 * Math.sin(moonPhase);
+            const moonY = solarSystemRadius * 0.8 * Math.cos(moonPhase) * Math.sin(tiltAngle);
+
+            moonMesh.position.set(moonX, moonY, moonZ);
+            moonLight.position.copy(moonMesh.position);
+
+            // Rotação da Lua para efeito
+            moonMesh.rotation.y += 0.005;
+        }
+
+        setInterval(updatePlanetaryPositions, 60000); // Atualiza a cada minuto
+        updatePlanetaryPositions(); // Inicial
+
+        // Controles
+        const controls = globe.controls();
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.5;
+        globe.pointOfView({ altitude: 2.5 }, 1000);
+
+        // === MARCADORES 3D (mantido) ===
+        const markersData = Object.keys(paises).map(nome => {
+            const [lat, lng] = coords[nome] || [0, 0];
+            return { name: nome, lat, lng, flag: countryFlags[nome], info: paises[nome], images: countryImages[nome] || [] };
+        });
+
+        globe.htmlElementsData(markersData)
+            .htmlLat(d => d.lat)
+            .htmlLng(d => d.lng)
+            .htmlAltitude(0.02)
+            .htmlElement(d => {
+                const el = document.createElement('div');
+                el.className = 'custom-marker';
+                el.onclick = () => {
+                    // Remove popups anteriores
+                    document.querySelectorAll('.popup').forEach(p => p.remove());
+                    // Foca no país e mostra o popup
+                    globe.pointOfView({ lat: d.lat, lng: d.lng, altitude: 1.2 }, 1000);
+                    setTimeout(() => showPopup(d), 1200);
+                };
+                return el;
+            });
+
+        // === FUNÇÃO POP-UP COM CARROSSEL (mantido) ===
+        function showPopup(data) {
+            const { name, info, images, flag } = data;
+            let carouselHtml = '';
+            if (images.length > 0) {
+                carouselHtml = `
+                    <div class="carousel-container">
+                        <div class="carousel-slide">
+                            ${images.map(img => `<img src="${img}" alt="${name}" onerror="this.classList.add('error')">`).join('')}
+                        </div>
+                        <button class="carousel-prev">&#8249;</button>
+                        <button class="carousel-next">&#8250;</button>
+                        <div class="carousel-indicators">
+                            ${images.map((_, i) => `<span class="carousel-indicator ${i === 0 ? 'active' : ''}" data-slide="${i}"></span>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+            const popup = document.createElement('div');
+            popup.className = 'popup';
+            popup.innerHTML = `
+                <h3><img src="${flagUrl(flag)}" alt="${name}"> ${name}</h3>
+                <ul>
+                    <li><strong>Localização:</strong> ${info.localizacao}</li>
+                    <li><strong>População:</strong> ${info.populacao}</li>
+                    <li><strong>PIB:</strong> ${info.pib}</li>
+                    <li><strong>Moeda:</strong> ${info.moeda}</li>
+                    <li><strong>Curiosidade:</strong> ${info.curiosidade}</li>
+                    <li><strong>Famoso:</strong> ${info.pessoaFamosa}</li>
+                    <li><strong>Religião:</strong> ${info.religiao}</li>
+                    <li><strong>Esporte:</strong> ${info.esporte}</li>
+                </ul>
+                ${carouselHtml}
+            `;
+            document.body.appendChild(popup);
+            initCarousel(popup.querySelector('.carousel-container'), images);
+            popup.querySelector('h3').addEventListener('click', () => popup.remove()); // Clique para fechar
+        }
+
+        function initCarousel(container, images) {
+            if (!container || images.length <= 1) return;
+            let currentIndex = 0;
+            const slide = container.querySelector('.carousel-slide');
+            const prevBtn = container.querySelector('.carousel-prev');
+            const nextBtn = container.querySelector('.carousel-next');
+            const indicators = container.querySelectorAll('.carousel-indicator');
+
+            function showSlide(index) {
+                slide.style.transform = `translateX(-${index * 100}%)`;
+                indicators.forEach((ind, i) => ind.classList.toggle('active', i === index));
+                currentIndex = index;
+            }
+
+            prevBtn.addEventListener('click', () => showSlide((currentIndex - 1 + images.length) % images.length));
+            nextBtn.addEventListener('click', () => showSlide((currentIndex + 1) % images.length));
+            indicators.forEach((ind, index) => ind.addEventListener('click', () => showSlide(index)));
+
+            let autoInterval = setInterval(() => nextBtn.click(), 3000);
+            container.addEventListener('mouseenter', () => clearInterval(autoInterval));
+            container.addEventListener('mouseleave', () => autoInterval = setInterval(() => nextBtn.click(), 3000));
+        }
+
+        /* === BUSCA COM AUTOCOMPLETAR (mantido) === */
+        const searchIcon = document.querySelector('.search-icon');
+        const searchBar = document.getElementById('search-bar');
+        const autocompleteList = document.getElementById('autocomplete-list');
+        let selectedIndex = -1;
+
+        searchIcon.addEventListener('click', () => {
+            searchBar.classList.toggle('active');
+            if (searchBar.classList.contains('active')) searchBar.focus();
+            else {
+                searchBar.value = '';
+                autocompleteList.innerHTML = '';
+                autocompleteList.style.display = 'none';
+            }
+        });
+
+        function showSuggestions(value) {
+            autocompleteList.innerHTML = '';
+            if (!value) {
+                autocompleteList.style.display = 'none';
+                return;
+            }
+            const matches = Object.keys(paises).filter(nome => 
+                nome.toLowerCase().includes(value.toLowerCase())
+            ).slice(0, 5);
+            if (matches.length === 0) {
+                autocompleteList.style.display = 'none';
+                return;
+            }
+            matches.forEach((nome, index) => {
+                const div = document.createElement('div');
+                div.textContent = nome;
+                div.addEventListener('click', () => selectCountry(nome));
+                autocompleteList.appendChild(div);
+            });
+            autocompleteList.style.display = 'block';
+            selectedIndex = -1;
+        }
+
+        function selectCountry(nome) {
+            const country = markersData.find(m => m.name === nome);
+            if (country) {
+                globe.pointOfView({ lat: country.lat, lng: country.lng, altitude: 1.2 }, 1000);
+                setTimeout(() => showPopup(country), 1200);
+            } else {
+                alert('País não encontrado!');
+            }
+            searchBar.value = '';
+            autocompleteList.innerHTML = '';
+            autocompleteList.style.display = 'none';
+            searchBar.classList.remove('active');
+        }
+
+        searchBar.addEventListener('input', (e) => showSuggestions(e.target.value));
+        searchBar.addEventListener('keydown', (e) => {
+            const items = autocompleteList.getElementsByTagName('div');
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                selectedIndex = Math.min(selectedIndex + 1, items.length - 1);
+                updateSelection(items);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                selectedIndex = Math.max(selectedIndex - 1, -1);
+                updateSelection(items);
+            } else if (e.key === 'Enter') {
+                e.preventDefault();
+                if (selectedIndex >= 0 && items[selectedIndex]) {
+                    selectCountry(items[selectedIndex].textContent);
+                } else {
+                    const query = searchBar.value.trim();
+                    const countryName = Object.keys(paises).find(nome => nome.toLowerCase().includes(query.toLowerCase()));
+                    selectCountry(countryName);
+                }
+            } else if (e.key === 'Escape') {
+                searchBar.value = '';
+                autocompleteList.innerHTML = '';
+                autocompleteList.style.display = 'none';
+                searchBar.classList.remove('active');
+            }
+        });
+
+        function updateSelection(items) {
+            for (let i = 0; i < items.length; i++) {
+                items[i].classList.remove('active');
+                if (i === selectedIndex) {
+                    items[i].classList.add('active');
+                    searchBar.value = items[i].textContent;
+                }
+            }
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.search-container')) {
+                autocompleteList.innerHTML = '';
+                autocompleteList.style.display = 'none';
+            }
+        });
+
+        // Fechar pop-ups ao clicar fora
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.popup') && !e.target.closest('.custom-marker')) {
+                document.querySelectorAll('.popup').forEach(p => p.remove());
+            }
+        });
+    </script>
+</body>
+</html>
